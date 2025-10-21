@@ -6,7 +6,7 @@ def readme():
 
 setup(
   name='krashemit',
-  version='1.0.0',
+  version='1.0.1',
   author='Krash13',
   author_email='krasheninnikov.r.s@muctr.ru',
   description='Library for solving optimization problems using the interacting countries algorithm',
