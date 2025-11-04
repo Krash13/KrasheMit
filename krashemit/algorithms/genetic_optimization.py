@@ -2,6 +2,7 @@ import graycode
 import numpy as np
 import copy
 
+
 class Individual:
 
     x_min = None
@@ -97,7 +98,7 @@ class GeneticAlgorithm:
         self.x_min = np.array(x_min)
         self.x_max = np.array(x_max)
         self.genes = np.array(genes)
-        self.t_max = np.array(t_max)
+        self.t_max = t_max
         self.printing = printing
 
         self.rand_n_individual = np.vectorize(lambda x: x * self.random_individual(), signature='()->(n)')
@@ -108,23 +109,38 @@ class GeneticAlgorithm:
         return np.random.randint(np.zeros(self.genes.size), 2 ** self.genes)
 
     def start(self):
-        x = self.rand_n_individual(np.ones(self.n))
-        population = self.generate_population(x)
-        child_number = int(self.child_percent * self.n)
-
+        self._first_iteration()
         t = 0
         while t <= self.t_max:
-            new_population = []
-            for i in range(child_number):
-                k = np.random.randint(0, self.n, 2)
-                while k[0] == k[1]:
-                    k = np.random.randint(0, self.n, 2)
-                new_population += Individual.crossover(population[k[0]], population[k[1]],
-                                                       self.mutation_chance, self.max_mutation)
-            population = np.append(population, np.array(new_population))
-            population.sort()
-            population = population[:self.n]
-            if self.printing:
-                print("Поколение {}: {} {}".format(t, population[0].real_x, population[0].f))
+            self._iteration()
             t += 1
-        return population[0].real_x
+        return self.population[0].real_x
+
+    def testing(self, canonical_x, epsilon):
+        self._first_iteration()
+        t = 0
+        while t <= self.t_max:
+            self._iteration()
+            t += 1
+            if np.linalg.norm(canonical_x - self.population[0].real_x) < epsilon:
+                return self.population[0].real_x, self.f(self.population[0].real_x), t
+        return self.population[0].real_x, self.f(self.population[0].real_x), t
+
+    def _first_iteration(self):
+        x = self.rand_n_individual(np.ones(self.n))
+        self.population = self.generate_population(x)
+        self.child_number = int(self.child_percent * self.n)
+
+    def _iteration(self):
+        self.new_population = []
+        for i in range(self.child_number):
+            k = np.random.randint(0, self.n, 2)
+            while k[0] == k[1]:
+                k = np.random.randint(0, self.n, 2)
+            self.new_population += Individual.crossover(self.population[k[0]], self.population[k[1]],
+                                                   self.mutation_chance, self.max_mutation)
+        self.population = np.append(self.population, np.array(self.new_population))
+        self.population.sort()
+        self.population = self.population[:self.n]
+        if self.printing:
+            print("Поколение {}: {} {}".format(self.t, self.population[0].real_x, self.population[0].f))

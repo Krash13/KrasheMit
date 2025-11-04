@@ -201,7 +201,7 @@ class Country:
             x = []
             for j in range(len(Xmin)):
                 x.append(random.uniform(x_min[j], x_max[j]))
-            self.population.append(Individual(x, function))
+            self.population.append(Individual(np.array(x), function))
         self.sort_population()
         self.action = None
         self.enemy = None
@@ -368,102 +368,122 @@ class CountriesAlgorithm:
             self.countries.append(Country(self.Xmin, self.Xmax, N, self.f))
 
     def start(self):
-        ti = 0
-        motion = 0
-        trade = 0
-        war = 0
-        epedemic = 0
+        self._first_iteration()
+        while self.ti <= self.tmax:
+            stop = self._iteration()
+            if stop:
+                break
+        return (self.result.x, self.result.f, False, self.ti)
+
+    def testing(self, canonical_x, epsilon):
+        self._first_iteration()
+        t = 0
+        while self.ti <= self.tmax:
+            self._iteration()
+            t += 1
+            if np.linalg.norm(canonical_x - self.result.x) < epsilon:
+                return self.result.x, self.result.f, self.ti
+        return self.result.x, self.result.f, self.ti
+
+    def _first_iteration(self):
+        self.ti = 0
+        self.motion = 0
+        self.trade = 0
+        self.war = 0
+        self.epedemic = 0
         if self.memory_list is not None:
             self.memory_list[0] = False
-        while ti <= self.tmax:
-            ti += 1
-            for country in self.countries:
-                if country.action is None:
-                    country.select_action(self.countries)
-            for country in self.countries:
-                if country.action == 0:
-                    motion += 1
-                    country.motion(
-                        function=self.f,
-                        Xmin=self.Xmin,
-                        Xmax=self.Xmax
-                    )
-                elif country.action == 1:
-                    trade += 1
-                    Country.trade(
-                        country1=country,
-                        country2=country.ally,
-                        k=self.k
-                    )
-                elif country.action == 2:
-                    war += 1
-                    Country.war(
-                        country1=country,
-                        country2=country.enemy,
-                        l=self.l
-                    )
-                elif country.action == 3:
-                    epedemic += 1
-                    country.epedemic(
-                        elite=self.ep[0],
-                        dead=self.ep[1],
-                        Xmin=self.Xmin,
-                        Xmax=self.Xmax,
-                        function=self.f,
-                        p_max=self.p[1],
-                    )
-            self.countries = [country for country in self.countries if country.population]
-            self.countries = sorted(self.countries, key=attrgetter('avg_function'))
-            if not self.countries:
-                break
-            f_min = self.countries[0].avg_function
-            f_max = self.countries[-1].avg_function
-            if f_min == f_max:
-                self.countries = sorted(self.countries, key=attrgetter('best_function'))
-                result = self.countries[0].population[0]
-                break
-            e_individuals = []
-            for country in self.countries:
-                if len(country.population) == 1:
-                    e_individuals.append(country.population[0])
-                    continue
-                if country.population:
-                    country.reproduction(
-                        n_min=self.n[0],
-                        n_max=self.n[1],
-                        p_min=self.p[0],
-                        p_max=self.p[1],
-                        f_min=f_min,
-                        f_max=f_max,
-                        ti=ti,
-                        t_max=self.tmax,
-                        function=self.f,
-                        Xmin=self.Xmin,
-                        Xmax=self.Xmax
-                    )
-                    country.extinction(
-                        m_min=self.m[0],
-                        m_max=self.m[1],
-                        f_min=f_min,
-                        f_max=f_max
-                    )
-            self.countries = [country for country in self.countries if country.population]
-            for individual in e_individuals:
-                random_country = self.countries[random.randint(0, len(self.countries) - 1)]
-                random_country.population.append(individual)
-                random_country.sort_population()
+
+    def _iteration(self):
+        self.ti += 1
+        for country in self.countries:
+            if country.action is None:
+                country.select_action(self.countries)
+        for country in self.countries:
+            if country.action == 0:
+                self.motion += 1
+                country.motion(
+                    function=self.f,
+                    Xmin=self.Xmin,
+                    Xmax=self.Xmax
+                )
+            elif country.action == 1:
+                self.trade += 1
+                Country.trade(
+                    country1=country,
+                    country2=country.ally,
+                    k=self.k
+                )
+            elif country.action == 2:
+                self.war += 1
+                Country.war(
+                    country1=country,
+                    country2=country.enemy,
+                    l=self.l
+                )
+            elif country.action == 3:
+                self.epedemic += 1
+                country.epedemic(
+                    elite=self.ep[0],
+                    dead=self.ep[1],
+                    Xmin=self.Xmin,
+                    Xmax=self.Xmax,
+                    function=self.f,
+                    p_max=self.p[1],
+                )
+        self.countries = [country for country in self.countries if country.population]
+        self.countries = sorted(self.countries, key=attrgetter('avg_function'))
+        if not self.countries:
+            return True
+        f_min = self.countries[0].avg_function
+        f_max = self.countries[-1].avg_function
+        if f_min == f_max:
             self.countries = sorted(self.countries, key=attrgetter('best_function'))
-            if not self.countries:
-                break
-            result = self.countries[0].population[0]
+            self.result = self.countries[0].population[0]
+            return True
+        e_individuals = []
+        for country in self.countries:
+            if len(country.population) == 1:
+                e_individuals.append(country.population[0])
+                continue
+            if country.population:
+                country.reproduction(
+                    n_min=self.n[0],
+                    n_max=self.n[1],
+                    p_min=self.p[0],
+                    p_max=self.p[1],
+                    f_min=f_min,
+                    f_max=f_max,
+                    ti=self.ti,
+                    t_max=self.tmax,
+                    function=self.f,
+                    Xmin=self.Xmin,
+                    Xmax=self.Xmax
+                )
+                country.extinction(
+                    m_min=self.m[0],
+                    m_max=self.m[1],
+                    f_min=f_min,
+                    f_max=f_max
+                )
+        self.countries = [country for country in self.countries if country.population]
+        for individual in e_individuals:
+            random_country = self.countries[random.randint(0, len(self.countries) - 1)]
+            random_country.population.append(individual)
+            random_country.sort_population()
+        self.countries = sorted(self.countries, key=attrgetter('best_function'))
+        if not self.countries:
+            return True
+        self.result = self.countries[0].population[0]
 
-            if self.printing:
-                print(f"{ti}) Лучшее решение: {result.x} - {result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {motion}/{trade}/{war}/{epedemic}")
-                print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
+        if self.printing:
+            print(
+                f"{self.ti}) Лучшее решение: {self.result.x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {self.motion}/{self.trade}/{self.war}/{self.epedemic}")
+            print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
 
-            if self.memory_list is not None:
-                self.memory_list[0] = ti
-                for i in range(len(result.x)):
-                    self.memory_list[i + 1] = float(result.x[i])
-                self.memory_list[-1] = float(result.f)
-        return (result.x, result.f, False, ti)
+        if self.memory_list is not None:
+            self.memory_list[0] = self.ti
+            for i in range(len(self.result.x)):
+                self.memory_list[i + 1] = float(self.result.x[i])
+            self.memory_list[-1] = float(self.result.f)
+        return False

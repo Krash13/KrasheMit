@@ -2,7 +2,7 @@ import random
 import numpy as np
 import copy
 from operator import attrgetter
-from math import ceil, cos, sin
+from math import ceil
 import graycode
 
 def rand_str():
@@ -284,145 +284,130 @@ class CountriesAlgorithm:
             self.countries.append(Country(N, self.Xmin, self.Xmax, self.genes, self.f))
 
     def start(self):
-        ti = 0
-        motion = 0
-        trade = 0
-        war = 0
-        epedemic = 0
+        self._first_iteration()
+        while self.ti <= self.tmax:
+            stop = self._iteration()
+            if stop:
+                break
+        return (self.result.real_x, self.result.f, False, self.ti)
+
+    def testing(self, canonical_x, epsilon):
+        self._first_iteration()
+        while self.ti <= self.tmax:
+            self._iteration()
+            if np.linalg.norm(canonical_x - self.result.real_x) < epsilon:
+                return self.result.real_x, self.result.f, self.ti
+        return self.result.real_x, self.result.f, self.ti
+
+    def _first_iteration(self):
+        self.ti = 0
+        self.motion = 0
+        self.trade = 0
+        self.war = 0
+        self.epedemic = 0
         if self.memory_list is not None:
             self.memory_list[0] = False
-        while ti <= self.tmax:
-            ti += 1
-            for country in self.countries:
-                if country.action is None:
-                    country.select_action(self.countries)
-            for country in self.countries:
-                if country.action == 0:
-                    motion += 1
-                    country.motion(                    )
-                elif country.action == 1:
-                    trade += 1
-                    Country.trade(
-                        country1=country,
-                        country2=country.ally,
-                        k=self.k
-                    )
-                elif country.action == 2:
-                    war += 1
-                    Country.war(
-                        country1=country,
-                        country2=country.enemy,
-                        l=self.l
-                    )
-                elif country.action == 3:
-                    epedemic += 1
-                    country.epedemic(
-                        elite=self.ep[0],
-                        dead=self.ep[1],
-                        max_mutation=int((1 - ti / self.tmax) * self.max_mutation),
-                    )
-            indexes = np.where(vector_check_population(self.countries) == True)
-            self.countries = [self.countries[i] for i in indexes[0]]
 
-            self.countries = sorted(self.countries, key=attrgetter('avg_function'))
-            if not self.countries:
-                break
-            f_min = self.countries[0].avg_function
-            f_max = self.countries[-1].avg_function
-            if f_min == f_max:
-                self.countries = sorted(self.countries, key=attrgetter('best_function'))
-                result = self.countries[0].population[0]
-                break
-            e_individuals = []
-            for country in self.countries:
-                if len(country.population) == 1:
-                    e_individuals.append(country.population[0])
-                    continue
-                if country.population.size:
-                    country.reproduction(
-                        n_min=self.n[0],
-                        n_max=self.n[1],
-                        f_min=f_min,
-                        f_max=f_max
-                    )
-                    country.extinction(
-                        m_min=self.m[0],
-                        m_max=self.m[1],
-                        f_min=f_min,
-                        f_max=f_max
-                    )
-            self.countries = [country for country in self.countries if len(country.population)]
-            # self.countries = sorted(self.countries, key=attrgetter('best_function'))
-            # f_min = self.countries[0].best_function
-            # f_max = self.countries[-1].best_function
-            # s = sum(country.roulette_function(f_min, f_max) for country in self.countries if len(country.population) > 1)
-            # self.countries.reverse()
-            # for country in self.countries:
-            #     plus = 0
-            #     if len(country.population) >= 1:
-            #         res = country.extinction1(
-            #             max(self.N // 2, ceil(country.roulette_function(f_min, f_max) / s * self.N * self.M)) + plus
-            #         )
-            #         if res:
-            #             plus += res
-            #         else:
-            #             plus = 0
-            #
-            # indexes = np.where(vector_check_population(self.countries) == True)
-            # self.countries = [self.countries[i] for i in indexes[0]]
+    def _iteration(self):
+        self.ti += 1
+        for country in self.countries:
+            if country.action is None:
+                country.select_action(self.countries)
+        for country in self.countries:
+            if country.action == 0:
+                self.motion += 1
+                country.motion()
+            elif country.action == 1:
+                self.trade += 1
+                Country.trade(
+                    country1=country,
+                    country2=country.ally,
+                    k=self.k
+                )
+            elif country.action == 2:
+                self.war += 1
+                Country.war(
+                    country1=country,
+                    country2=country.enemy,
+                    l=self.l
+                )
+            elif country.action == 3:
+                self.epedemic += 1
+                country.epedemic(
+                    elite=self.ep[0],
+                    dead=self.ep[1],
+                    max_mutation=int((1 - self.ti / self.tmax) * self.max_mutation),
+                )
+        indexes = np.where(vector_check_population(self.countries) == True)
+        self.countries = [self.countries[i] for i in indexes[0]]
 
-            for individual in e_individuals:
-                random_country = self.countries[random.randint(0, len(self.countries) - 1)]
-                np.append(random_country.population, np.array([individual]))
-                random_country.sort_population()
+        self.countries = sorted(self.countries, key=attrgetter('avg_function'))
+        if not self.countries:
+            return True
+        f_min = self.countries[0].avg_function
+        f_max = self.countries[-1].avg_function
+        if f_min == f_max:
             self.countries = sorted(self.countries, key=attrgetter('best_function'))
-            if not self.countries:
-                break
-            result = self.countries[0].population[0]
+            self.result = self.countries[0].population[0]
+            return True
+        e_individuals = []
+        for country in self.countries:
+            if len(country.population) == 1:
+                e_individuals.append(country.population[0])
+                continue
+            if country.population.size:
+                country.reproduction(
+                    n_min=self.n[0],
+                    n_max=self.n[1],
+                    f_min=f_min,
+                    f_max=f_max
+                )
+                country.extinction(
+                    m_min=self.m[0],
+                    m_max=self.m[1],
+                    f_min=f_min,
+                    f_max=f_max
+                )
+        self.countries = [country for country in self.countries if len(country.population)]
+        # self.countries = sorted(self.countries, key=attrgetter('best_function'))
+        # f_min = self.countries[0].best_function
+        # f_max = self.countries[-1].best_function
+        # s = sum(country.roulette_function(f_min, f_max) for country in self.countries if len(country.population) > 1)
+        # self.countries.reverse()
+        # for country in self.countries:
+        #     plus = 0
+        #     if len(country.population) >= 1:
+        #         res = country.extinction1(
+        #             max(self.N // 2, ceil(country.roulette_function(f_min, f_max) / s * self.N * self.M)) + plus
+        #         )
+        #         if res:
+        #             plus += res
+        #         else:
+        #             plus = 0
+        #
+        # indexes = np.where(vector_check_population(self.countries) == True)
+        # self.countries = [self.countries[i] for i in indexes[0]]
 
-            if self.printing:
-                print(f"{ti}) Лучшее решение: {result.real_x} - {result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {motion}/{trade}/{war}/{epedemic}")
-                print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
-                print("++++++++++++++++++++++++++++++++++++++++++++++++++")
-                for i, country in enumerate(self.countries):
-                    print(f'{i + 1})', country.name, len(country.population), country.best_function, country.avg_function)
-                print("++++++++++++++++++++++++++++++++++++++++++++++++++")
+        for individual in e_individuals:
+            random_country = self.countries[random.randint(0, len(self.countries) - 1)]
+            np.append(random_country.population, np.array([individual]))
+            random_country.sort_population()
+        self.countries = sorted(self.countries, key=attrgetter('best_function'))
+        if not self.countries:
+            return True
+        self.result = self.countries[0].population[0]
 
-            if self.memory_list is not None:
-                self.memory_list[0] = ti
-                for i in range(len(result.real_x)):
-                    self.memory_list[i + 1] = float(result.real_x[i])
-                self.memory_list[-1] = float(result.f)
+        if self.printing:
+            print(
+                f"{self.ti}) Лучшее решение: {self.result.real_x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {motion}/{trade}/{war}/{epedemic}")
+            print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
+            print("++++++++++++++++++++++++++++++++++++++++++++++++++")
+            for i, country in enumerate(self.countries):
+                print(f'{i + 1})', country.name, len(country.population), country.best_function, country.avg_function)
+            print("++++++++++++++++++++++++++++++++++++++++++++++++++")
 
-        return (result.real_x, result.f, False, ti)
-
-
-
-def f(x):
-    return sum([(xi ** 4 - 16 * xi ** 2 + 5 *xi) / 2 for xi in x])
-#
-# k = 0
-# for i in range(100):
-CA = CountriesAlgorithm(
-    f=f,
-    Xmin=[-5.12 for i in range(20)],
-    Xmax=[5.12 for i in range(20)],
-    genes=[16 for i in range(20)],
-    M=20,
-    N=15,
-    n=[1, 10],
-    m=[3, 8],
-    k=8,
-    l=3,
-    ep=[0.2, 0.4],
-    max_mutation=16,
-    tmax=300,
-    printing=True,
-)
-r = CA.start()
-
-#     print(i, r[2], r[0], r[1])
-#     if r[2]:
-#         k += 1
-#
-# print(k/100)
+        if self.memory_list is not None:
+            self.memory_list[0] = self.ti
+            for i in range(len(self.result.real_x)):
+                self.memory_list[i + 1] = float(self.result.real_x[i])
+            self.memory_list[-1] = float(self.result.f)
