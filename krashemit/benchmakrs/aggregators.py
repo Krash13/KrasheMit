@@ -1,3 +1,4 @@
+import traceback
 
 
 class BenchMarkParamsAggregator:
@@ -12,7 +13,7 @@ class BenchMarkParamsAggregator:
         self.start_method_name = start_method_name
         self.method_kwargs = method_kwargs
 
-    def __call__(self) -> dict:
+    def __call__(self, printing=True) -> dict:
         results = {}
         for key in self.benchmarks:
             results[key] = []
@@ -26,5 +27,12 @@ class BenchMarkParamsAggregator:
                     },
                     **self.benchmarks[key]['params'],
                 )
-                results[key].append(benchmark())
+                try:
+                    results[key].append(benchmark())
+                except Exception:
+                    if printing:
+                        print(key)
+                        traceback.print_exc()
+            if printing:
+                print(key, results[key])
         return results

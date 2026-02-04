@@ -1,4 +1,5 @@
 import telebot
+from telebot import apihelper
 import matplotlib.pyplot as plt
 import datetime
 import random
@@ -27,6 +28,7 @@ class TgSender:
         for key, value in self.results[list(self.results.keys())[0]][0].input_args.items():
             if key != self.x_param:
                 self.body += f'{key}: {value}\n'
+        apihelper.READ_TIMEOUT = 120
 
     def create_tables(self):
         paths = []
@@ -93,7 +95,7 @@ class TgSender:
             with open(table_path, 'rb') as img:
                 self.send_image(img, f"{self.tag}\n{title}\n{self.body}")
         with open(log_path, 'rb') as f:
-            self.send_file(f, self.body)
+            self.send_file(f, f"#ПОЛНЫЙ_ЛОГ\n{self.body}")
         for plot_path in self.plot_names:
             with open(plot_path, 'rb') as img:
                 self.send_image(img, f"{self.tag}\n{self.body}")

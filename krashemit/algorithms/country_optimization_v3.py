@@ -106,7 +106,7 @@ class Country:
 
 
         local_xmin = np.random.randint(np.zeros(self.genes.size), 2 ** self.genes - 1)
-        local_xmax = np.random.randint(local_xmin, 2 ** self.genes)
+        local_xmax = np.random.randint(local_xmin + 1, 2 ** self.genes)
 
         self.rand_n_individual = np.vectorize(lambda x: x * self.random_individual(local_xmin, local_xmax), signature='()->(n)')
         self.generate_population = np.vectorize(lambda decimal: Individual.generate_from_decimal(
@@ -338,12 +338,17 @@ class CountriesAlgorithm:
                     dead=self.ep[1],
                     max_mutation=int((1 - self.ti / self.tmax) * self.max_mutation),
                 )
+        if not self.countries:
+            return True
+
         indexes = np.where(vector_check_population(self.countries) == True)
         self.countries = [self.countries[i] for i in indexes[0]]
 
-        self.countries = sorted(self.countries, key=attrgetter('avg_function'))
         if not self.countries:
             return True
+
+        self.countries = sorted(self.countries, key=attrgetter('avg_function'))
+
         f_min = self.countries[0].avg_function
         f_max = self.countries[-1].avg_function
         if f_min == f_max:
@@ -392,6 +397,8 @@ class CountriesAlgorithm:
             random_country = self.countries[random.randint(0, len(self.countries) - 1)]
             np.append(random_country.population, np.array([individual]))
             random_country.sort_population()
+        for country in self.countries:
+            country.population = country.population[:2 * self.N]
         self.countries = sorted(self.countries, key=attrgetter('best_function'))
         if not self.countries:
             return True

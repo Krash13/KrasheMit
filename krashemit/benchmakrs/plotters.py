@@ -6,10 +6,10 @@ import matplotlib.pyplot as plt
 class BenchMarkParamsPlotter:
 
     _y_dict = {
-        'calls': 'Среднее число вызовов функции',
-        'avg_iterations': 'Среднее количество итераций',
-        'success_percent': 'Процент сходимости',
-        'avg_time': 'Среднее время',
+        'calls': 'Average number of function calls',
+        'avg_iterations': 'Average number of iterations',
+        'success_percent': 'Convergence percentage',
+        'avg_time': 'Average time',
     }
 
     def __init__(self, results: dict, x_param: str, method_name: str, path: str = ''):
@@ -25,9 +25,9 @@ class BenchMarkParamsPlotter:
             for key in self._y_dict:
                 y = [getattr(r, key) for r in self.results[r_key]]
                 plt.cla()
-                plt.plot(x, y, label=f'Тестирование для параметра {self.x_param}')
+                plt.plot(x, y, label=f'Testing for parameter {self.x_param}')
                 plt.grid()
-                plt.title(f"Тестовая функция: {r_key} / Метод: {self.method_name}", fontsize=14)
+                plt.title(f"Test function: {r_key} / Method: {self.method_name}", fontsize=14)
                 plt.xlabel(self.x_param, fontsize=12)
                 plt.ylabel(self._y_dict[key], fontsize=12)
                 plt.legend()
