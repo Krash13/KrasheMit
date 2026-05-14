@@ -99,5 +99,7 @@ class GreyWolfOptimizer:
         while self.t <= self.max_iter:
             self._iteration()
             if np.linalg.norm(canonical_x - np.array(self.wolves[0].x)) < epsilon:
+                print(self.wolves[0].x, self.wolves[0].f, self.t, np.linalg.norm(canonical_x - np.array(self.wolves[0].x)))
                 return self.wolves[0].x, self.wolves[0].f, self.t
+        print(self.wolves[0].x, self.wolves[0].f, self.t, np.linalg.norm(canonical_x - np.array(self.wolves[0].x)))
         return self.wolves[0].x, self.wolves[0].f, self.t

@@ -65,7 +65,7 @@ class Individual:
     def mutation(self, Xmin, Xmax, function, pmax):
         self.ep_n += 1
         self.x = self.x + pmax * np.random.uniform(-self.x, self.x) / self.ep_n
-        np.clip(self.x, Xmin, Xmax)
+        self.x = np.clip(self.x, Xmin, Xmax)
         self.update_function(function)
 
 
@@ -155,7 +155,7 @@ class Country:
         x_best = self.population[0].x
         for i in range(1, len(self.population)):
             self.population[i].x = self.population[i].x + np.random.uniform(0, 2, self.population[i].x.size) * (x_best - self.population[i].x)
-            np.clip(self.population[i].x, Xmin, Xmax)
+            self.population[i].x = np.clip(self.population[i].x, Xmin, Xmax)
         self.update_population(function)
         self.sort_population()
         self.action = None
@@ -241,12 +241,32 @@ class CountriesAlgorithm_v2:
                 break
         return (self.result.x, self.result.f, False, self.ti)
 
-    def testing(self, canonical_x, epsilon):
+    def testing(self, canonical_x, epsilon, y_epsilon=None, max_calls=None):
+        canonical_y = self.f(canonical_x)
         self._first_iteration()
         while self.ti <= self.tmax:
+            if max_calls:
+                if self.f.calls >= max_calls:
+                    print(self.result.x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.x))
+                    print('Лимит вызовов функции достигнут')
+                    return self.result.x, self.result.f, self.ti
             self._iteration()
-            if np.linalg.norm(canonical_x - self.result.x) < epsilon:
+            # if np.linalg.norm(canonical_x - self.result.x) < epsilon:
+            #     print(self.result.x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.x))
+            #     return self.result.x, self.result.f, self.ti
+            if y_epsilon is not None and abs(self.result.f - canonical_y) <= y_epsilon:
+                print(self.result.x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.x))
                 return self.result.x, self.result.f, self.ti
+
+            if max_calls:
+                if self.f.calls >= max_calls:
+                    print(self.result.x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.x))
+                    print('Лимит вызовов функции достигнут', self.f.calls)
+                    return self.result.x, self.result.f, self.ti
+
+            if self.ti % 250 == 0:
+                print('Current result:', self.result.x, self.result.f, self.ti)
+        print(self.result.x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.x))
         return self.result.x, self.result.f, self.ti
 
     def _first_iteration(self):
@@ -345,6 +365,6 @@ class CountriesAlgorithm_v2:
 
         if self.printing:
             print(
-                f"{self.ti}) Лучшее решение: {self.result.x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {motion}/{trade}/{war}/{epedemic}")
+                f"{self.ti}) Лучшее решение: {self.result.x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {self.motion}/{self.trade}/{self.war}/{self.epedemic}")
             print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
         return False
