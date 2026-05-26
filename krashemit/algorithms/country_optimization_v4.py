@@ -23,7 +23,7 @@ vector_max = np.vectorize(max, signature='(),()->()')
 
 class GrayIndividual:
 
-    def __init__(self, gray_code, x_min, x_max, genes, function):
+    def __init__(self, gray_code, x_min, x_max, genes, function, f_value=None, cached_real_x=None):
 
         self.x_min = x_min
         self.x_max = x_max
@@ -31,11 +31,20 @@ class GrayIndividual:
         self.function = function
         self.steps = (self.x_max - self.x_min) / (2 ** (self.genes) - 1)
         self.gray_code = gray_code
-        self.f = self.function(self.real_x)
+        # self.f = self.function(self.real_x)
         self.ep_n = 0
+
+        self._cached_real_x = None if cached_real_x is None else np.array(cached_real_x, dtype=float)
+
+        if f_value is None:
+            self.f = self.function(self.real_x)
+        else:
+            self.f = f_value
 
     @property
     def real_x(self):
+        if self._cached_real_x is not None:
+            return self._cached_real_x
         decimal_x = []
         gray_code = copy.deepcopy(self.gray_code)
         for g in self.genes:
@@ -48,14 +57,14 @@ class GrayIndividual:
         return (self.real_x - self.x_min) / self.steps
 
     @classmethod
-    def generate_from_decimal(cls, decimal, x_min, x_max, genes, function):
+    def generate_from_decimal(cls, decimal, x_min, x_max, genes, function, f_value=None, cached_real_x=None):
         gray_code = ''
         decimal = np.clip(decimal, np.zeros(decimal.size), 2 ** (genes) - 1)
         for i in range(len(decimal)):
             s = '{:0' + str(genes[i]) + 'b}'
             gray_code += s.format(graycode.tc_to_gray_code(int(decimal[i])))
 
-        return cls(gray_code, x_min, x_max, genes, function)
+        return cls(gray_code, x_min, x_max, genes, function, f_value=f_value, cached_real_x=cached_real_x)
 
     def mutation(self, max_mutation=1):
         n = max(0, max_mutation - self.ep_n)
@@ -98,9 +107,9 @@ class GrayIndividual:
 
 class RealIndividual:
 
-    def __init__(self, x, function, x_min, x_max):
+    def __init__(self, x, function, x_min, x_max, f_value=None):
         self.x = x
-        self.f = function(self.x)
+        self.f = function(self.x) if f_value is None else f_value
         self.x_min = x_min
         self.x_max = x_max
         self.ep_n = 0
@@ -144,7 +153,7 @@ class RealIndividual:
         self.x = self.x + pmax * np.random.uniform(-self.x, self.x) / self.ep_n
         self.x = np.clip(self.x, x_min, x_max)
         self.update_function(function)
-        
+
     @property
     def real_x(self):
         return self.x
@@ -158,7 +167,7 @@ def convert_individual(obj, target_cls, genes=None, function=None):
 
     if target_cls is RealIndividual:
         if isinstance(obj, GrayIndividual):
-            new_obj = RealIndividual(obj.real_x, function or obj.function, obj.x_min, obj.x_max)
+            new_obj = RealIndividual(obj.real_x, function or obj.function, obj.x_min, obj.x_max, f_value=obj.f)
             new_obj.ep_n = obj.ep_n
             return new_obj
 
@@ -174,7 +183,9 @@ def convert_individual(obj, target_cls, genes=None, function=None):
                 x_min=obj.x_min,
                 x_max=obj.x_max,
                 genes=genes,
-                function=function
+                function=function,
+                f_value=obj.f,
+                cached_real_x=obj.x,
             )
             new_obj.ep_n = obj.ep_n
             return new_obj
@@ -386,14 +397,26 @@ class Country:
     def trade(country1, country2, k):
         if country1.population.size <= k or country2.population.size <= k:
             k = min(country1.population.size, country2.population.size) // 2
+
+        if k == 0:
+            country1.action = None
+            country2.action = None
+            country1.ally = None
+            country2.ally = None
+            return
+
         indexes1 = np.random.choice(country1.population.size, k, replace=False)
         indexes2 = np.random.choice(country2.population.size, k, replace=False)
-        country2.population = np.concatenate([country2.population, country1.population[indexes1]])
-        country1.population = np.concatenate([country1.population, country2.population[indexes2]])
-        country1.population = np.delete(country1.population, indexes1)
-        country2.population = np.delete(country2.population, indexes2)
+
+        traded1 = country1.population[indexes1].copy()
+        traded2 = country2.population[indexes2].copy()
+
+        country1.population = np.concatenate([np.delete(country1.population, indexes1), traded2])
+        country2.population = np.concatenate([np.delete(country2.population, indexes2), traded1])
+
         country1.update_individual_type()
         country2.update_individual_type()
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
@@ -405,23 +428,25 @@ class Country:
     def war(country1, country2, l):
         if country1.population.size <= l or country2.population.size <= l:
             l = min(country1.population.size, country2.population.size)
+
         indexes1 = np.random.choice(country1.population.size, l, replace=False)
         indexes2 = np.random.choice(country2.population.size, l, replace=False)
+
         war_list1 = country1.population[indexes1]
         war_list2 = country2.population[indexes2]
         country1.population = np.delete(country1.population, indexes1)
         country2.population = np.delete(country2.population, indexes2)
-        wins1 = np.where(war_list1 > war_list2)
-        wins2 = np.where(war_list2 > war_list2)
-        if wins1[0].size > wins2[0].size:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country1.population, war_list2])
-        elif wins2[0].size > wins1[0].size:
-            np.concatenate([country2.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+        wins1 = np.where(war_list1 > war_list2)[0].size
+        wins2 = np.where(war_list2 > war_list1)[0].size
+
+        if wins1 > wins2:
+            country1.population = np.concatenate([country1.population, war_list1, war_list2])
+        elif wins2 > wins1:
+            country2.population = np.concatenate([country2.population, war_list1, war_list2])
         else:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+            country1.population = np.concatenate([country1.population, war_list1])
+            country2.population = np.concatenate([country2.population, war_list2])
+
         country1.update_individual_type()
         country2.update_individual_type()
         country1.sort_population()
@@ -497,7 +522,7 @@ class CountriesAlgorithm:
                     return self.result.real_x, self.result.f, self.ti
 
             if self.ti % 250 == 0:
-                print('Current result:', self.result.real_x, self.result.f, self.ti)
+                print('Current result:', self.result.real_x, self.result.f, self.ti, abs(self.result.f - canonical_y) if canonical_y is not None else None)
 
         print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
         return self.result.real_x, self.result.f, self.ti

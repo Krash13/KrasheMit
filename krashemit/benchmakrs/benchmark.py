@@ -4,6 +4,9 @@ from typing import Dict, Any
 import numpy
 
 from dataclasses import dataclass
+
+import numpy as np
+
 from .test_functions import (
     sphere, rastrigin, ackley,
     rosenbrock, griewank, schwefel,
@@ -33,6 +36,7 @@ class Result:
     avg_function: float
     std_function: float
     best_function: float
+    best_x: np.array
 
 
 class BaseBenchMark(ABC):
@@ -80,6 +84,8 @@ class BaseBenchMark(ABC):
         iterations_count = 0
         sum_timedelta = timedelta(0)
         f_results = []
+        best_f = np.inf
+        best_x = None
         for i in range(self.iterations):
             t = datetime.now()
             res_x, res_f, res_it = getattr(self.method, self.start_method_name)(
@@ -94,6 +100,9 @@ class BaseBenchMark(ABC):
                     successes += 1
             calls_count += self.test_function.calls
             f_results.append(res_f)
+            if res_f < best_f:
+                best_f = res_f
+                best_x = res_x
             self.test_function.reset()
             self.reset_method()
         result = Result(
@@ -112,7 +121,8 @@ class BaseBenchMark(ABC):
             avg_iterations=iterations_count / self.iterations,
             avg_function=float(sum(f_results) / self.iterations),
             std_function=float(numpy.std(numpy.array(f_results))),
-            best_function=min(f_results)
+            best_function=min(f_results),
+            best_x=best_x
         )
         return result
 
@@ -209,7 +219,7 @@ class SchwefelBenchMark(BaseBenchMark):
 
     @property
     def canonical_x(self) -> numpy.array:
-        return numpy.array(self.n * [420.9687])
+        return numpy.array(self.n * [420.96874632])
 
 
 class MichalewiczBenchMark(BaseBenchMark):

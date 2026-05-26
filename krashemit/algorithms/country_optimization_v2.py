@@ -92,10 +92,6 @@ class Country:
     def avg_function(self):
         return np.average(self.population)
 
-    def update_population(self, function):
-        for individual in self.population:
-            individual.update_function(function)
-
     def sort_population(self):
         self.population = np.sort(self.population)
 
@@ -104,7 +100,7 @@ class Country:
         n = np.clip(n, n_min, n_max)
         p = (p_max - p_min) * (1 - ti / t_max) * (self.avg_function - f_min) / (f_max - f_min) + p_min
         p = np.clip(p, p_min, p_max)
-        new_individuals = np.array([])
+        new_individuals = np.empty(0, dtype=object)
         for i in range(n):
             parents = np.random.choice(self.population, 2, replace=False)
             new_individuals = np.concatenate([new_individuals, Individual.crossing(parents[0], parents[1], p, function, Xmin, Xmax)])
@@ -154,9 +150,10 @@ class Country:
     def motion(self, function, Xmin, Xmax):
         x_best = self.population[0].x
         for i in range(1, len(self.population)):
-            self.population[i].x = self.population[i].x + np.random.uniform(0, 2, self.population[i].x.size) * (x_best - self.population[i].x)
+            self.population[i].x = self.population[i].x + np.random.uniform(0, 2, self.population[i].x.size) * (
+                        x_best - self.population[i].x)
             self.population[i].x = np.clip(self.population[i].x, Xmin, Xmax)
-        self.update_population(function)
+            self.population[i].update_function(function)
         self.sort_population()
         self.action = None
 
@@ -164,12 +161,21 @@ class Country:
     def trade(country1, country2, k):
         if country1.population.size <= k or country2.population.size <= k:
             k = min(country1.population.size, country2.population.size) // 2
+
+        if k == 0:
+            country1.action = country2.action = None
+            country1.ally = country2.ally = None
+            return
+
         indexes1 = np.random.choice(country1.population.size, k, replace=False)
         indexes2 = np.random.choice(country2.population.size, k, replace=False)
-        country2.population = np.concatenate([country2.population, country1.population[indexes1]])
-        country1.population = np.concatenate([country1.population, country2.population[indexes2]])
-        country1.population = np.delete(country1.population, indexes1)
-        country2.population = np.delete(country2.population, indexes2)
+
+        traded1 = country1.population[indexes1].copy()
+        traded2 = country2.population[indexes2].copy()
+
+        country1.population = np.concatenate([np.delete(country1.population, indexes1), traded2])
+        country2.population = np.concatenate([np.delete(country2.population, indexes2), traded1])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
@@ -181,23 +187,27 @@ class Country:
     def war(country1, country2, l):
         if country1.population.size <= l or country2.population.size <= l:
             l = min(country1.population.size, country2.population.size)
+
         indexes1 = np.random.choice(country1.population.size, l, replace=False)
         indexes2 = np.random.choice(country2.population.size, l, replace=False)
+
         war_list1 = country1.population[indexes1]
         war_list2 = country2.population[indexes2]
+
         country1.population = np.delete(country1.population, indexes1)
         country2.population = np.delete(country2.population, indexes2)
-        wins1 = np.where(war_list1 > war_list2)
-        wins2 = np.where(war_list2 > war_list2)
-        if wins1[0].size > wins2[0].size:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country1.population, war_list2])
-        elif wins2[0].size > wins1[0].size:
-            np.concatenate([country2.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+
+        wins1 = np.where(war_list1 > war_list2)[0].size
+        wins2 = np.where(war_list2 > war_list1)[0].size  # исправлено
+
+        if wins1 > wins2:
+            country1.population = np.concatenate([country1.population, war_list1, war_list2])
+        elif wins2 > wins1:
+            country2.population = np.concatenate([country2.population, war_list1, war_list2])
         else:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+            country1.population = np.concatenate([country1.population, war_list1])
+            country2.population = np.concatenate([country2.population, war_list2])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None

@@ -278,12 +278,23 @@ class Country:
     def trade(country1, country2, k):
         if country1.population.size <= k or country2.population.size <= k:
             k = min(country1.population.size, country2.population.size) // 2
+
+        if k == 0:
+            country1.action = None
+            country2.action = None
+            country1.ally = None
+            country2.ally = None
+            return
+
         indexes1 = np.random.choice(country1.population.size, k, replace=False)
         indexes2 = np.random.choice(country2.population.size, k, replace=False)
-        country2.population = np.concatenate([country2.population, country1.population[indexes1]])
-        country1.population = np.concatenate([country1.population, country2.population[indexes2]])
-        country1.population = np.delete(country1.population, indexes1)
-        country2.population = np.delete(country2.population, indexes2)
+
+        traded1 = country1.population[indexes1].copy()
+        traded2 = country2.population[indexes2].copy()
+
+        country1.population = np.concatenate([np.delete(country1.population, indexes1), traded2])
+        country2.population = np.concatenate([np.delete(country2.population, indexes2), traded1])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
@@ -295,23 +306,25 @@ class Country:
     def war(country1, country2, l):
         if country1.population.size <= l or country2.population.size <= l:
             l = min(country1.population.size, country2.population.size)
+
         indexes1 = np.random.choice(country1.population.size, l, replace=False)
         indexes2 = np.random.choice(country2.population.size, l, replace=False)
+
         war_list1 = country1.population[indexes1]
         war_list2 = country2.population[indexes2]
         country1.population = np.delete(country1.population, indexes1)
         country2.population = np.delete(country2.population, indexes2)
-        wins1 = np.where(war_list1 > war_list2)
-        wins2 = np.where(war_list2 > war_list2)
-        if wins1[0].size > wins2[0].size:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country1.population, war_list2])
-        elif wins2[0].size > wins1[0].size:
-            np.concatenate([country2.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+        wins1 = np.where(war_list1 > war_list2)[0].size
+        wins2 = np.where(war_list2 > war_list1)[0].size
+
+        if wins1 > wins2:
+            country1.population = np.concatenate([country1.population, war_list1, war_list2])
+        elif wins2 > wins1:
+            country2.population = np.concatenate([country2.population, war_list1, war_list2])
         else:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+            country1.population = np.concatenate([country1.population, war_list1])
+            country2.population = np.concatenate([country2.population, war_list2])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
