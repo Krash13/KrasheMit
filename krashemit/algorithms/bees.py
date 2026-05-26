@@ -125,5 +125,7 @@ class BeesOptimizer:
         while self.t <= self.max_iter:
             self._iteration()
             if np.linalg.norm(canonical_x - self.best.x) < epsilon:
+                print(self.best.x, self.best.f, self.t, np.linalg.norm(canonical_x - self.best.x))
                 return self.best.x, self.best.f, self.t
+        print(self.best.x, self.best.f, self.t, np.linalg.norm(canonical_x - self.best.x))
         return self.best.x, self.best.f, self.t

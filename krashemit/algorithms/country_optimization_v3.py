@@ -1,3 +1,4 @@
+import math
 import random
 import numpy as np
 import copy
@@ -216,15 +217,84 @@ class Country:
         self.action = None
 
     @staticmethod
+    def levy_step(beta=1.5, size=1):
+        """
+        Генерация Lévy-шага по алгоритму Мантеньи.
+        beta обычно берут в диапазоне 1.2..1.8, часто 1.5.
+        """
+        sigma_u = (
+            math.gamma(1 + beta) * math.sin(math.pi * beta / 2) /
+            (math.gamma((1 + beta) / 2) * beta * 2 ** ((beta - 1) / 2))
+        ) ** (1 / beta)
+
+        u = np.random.normal(0, sigma_u, size=size)
+        v = np.random.normal(0, 1, size=size)
+
+        step = u / (np.abs(v) ** (1 / beta))
+        return step
+
+    def new_motion(self, p_levy=0.1, levy_scale=0.15, beta=1.5):
+        """
+        p_levy     - вероятность добавить Lévy-компоненту
+        alpha      - сила обычного движения к лучшему
+        levy_scale - масштаб Lévy-возмущения
+        beta       - параметр Lévy-распределения
+        """
+        x_best = self.population[0].decimal_x.copy()
+
+        for i in range(1, len(self.population)):
+            xi = self.population[i].decimal_x.copy()
+
+            new_x = xi + np.int64(random.uniform(0, 2) * (x_best - xi))
+
+            # Редкое добавление Lévy-прыжка
+            if random.random() < p_levy:
+                x_rand = self.population[random.randint(0, len(self.population) - 1)].decimal_x.copy()
+
+                # Lévy-вектор
+                levy = self.levy_step(beta=beta, size=len(xi))
+
+                # Масштабируем прыжок расстоянием до случайной особи
+                perturb = levy_scale * levy * (xi - x_rand)
+
+                new_x = new_x + perturb
+
+            # Ограничение по допустимым индексам дискретизации
+            new_x = np.round(new_x)
+            new_x = np.clip(new_x, np.zeros_like(new_x), 2 ** self.genes - 1)
+
+            self.population[i] = Individual.generate_from_decimal(
+                new_x.astype(np.int64),
+                self.x_min,
+                self.x_max,
+                self.genes,
+                self.f
+            )
+
+        self.sort_population()
+        self.action = None
+
+    @staticmethod
     def trade(country1, country2, k):
         if country1.population.size <= k or country2.population.size <= k:
             k = min(country1.population.size, country2.population.size) // 2
+
+        if k == 0:
+            country1.action = None
+            country2.action = None
+            country1.ally = None
+            country2.ally = None
+            return
+
         indexes1 = np.random.choice(country1.population.size, k, replace=False)
         indexes2 = np.random.choice(country2.population.size, k, replace=False)
-        country2.population = np.concatenate([country2.population, country1.population[indexes1]])
-        country1.population = np.concatenate([country1.population, country2.population[indexes2]])
-        country1.population = np.delete(country1.population, indexes1)
-        country2.population = np.delete(country2.population, indexes2)
+
+        traded1 = country1.population[indexes1].copy()
+        traded2 = country2.population[indexes2].copy()
+
+        country1.population = np.concatenate([np.delete(country1.population, indexes1), traded2])
+        country2.population = np.concatenate([np.delete(country2.population, indexes2), traded1])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
@@ -236,23 +306,25 @@ class Country:
     def war(country1, country2, l):
         if country1.population.size <= l or country2.population.size <= l:
             l = min(country1.population.size, country2.population.size)
+
         indexes1 = np.random.choice(country1.population.size, l, replace=False)
         indexes2 = np.random.choice(country2.population.size, l, replace=False)
+
         war_list1 = country1.population[indexes1]
         war_list2 = country2.population[indexes2]
         country1.population = np.delete(country1.population, indexes1)
         country2.population = np.delete(country2.population, indexes2)
-        wins1 = np.where(war_list1 > war_list2)
-        wins2 = np.where(war_list2 > war_list2)
-        if wins1[0].size > wins2[0].size:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country1.population, war_list2])
-        elif wins2[0].size > wins1[0].size:
-            np.concatenate([country2.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+        wins1 = np.where(war_list1 > war_list2)[0].size
+        wins2 = np.where(war_list2 > war_list1)[0].size
+
+        if wins1 > wins2:
+            country1.population = np.concatenate([country1.population, war_list1, war_list2])
+        elif wins2 > wins1:
+            country2.population = np.concatenate([country2.population, war_list1, war_list2])
         else:
-            np.concatenate([country1.population, war_list1])
-            np.concatenate([country2.population, war_list2])
+            country1.population = np.concatenate([country1.population, war_list1])
+            country2.population = np.concatenate([country2.population, war_list2])
+
         country1.sort_population()
         country2.sort_population()
         country1.action = None
@@ -263,7 +335,7 @@ class Country:
 
 class CountriesAlgorithm:
 
-    def __init__(self, f, Xmin, Xmax, genes, M, N, n, m, k, l, ep, max_mutation, tmax, printing=False, memory_list=None):
+    def __init__(self, f, Xmin, Xmax, genes, M, N, n, m, k, l, ep, max_mutation, tmax, printing=False, memory_list=None, levy_motion=False):
         self.f = f
         self.Xmin = Xmin
         self.Xmax = Xmax
@@ -280,6 +352,7 @@ class CountriesAlgorithm:
         self.countries = []
         self.printing = printing
         self.memory_list = memory_list
+        self.levy_motion = levy_motion
         for i in range(M):
             self.countries.append(Country(N, self.Xmin, self.Xmax, self.genes, self.f))
 
@@ -291,12 +364,39 @@ class CountriesAlgorithm:
                 break
         return (self.result.real_x, self.result.f, False, self.ti)
 
-    def testing(self, canonical_x, epsilon):
+    def testing(self, canonical_x, epsilon, y_epsilon=None, max_calls=None):
+        canonical_y = self.f(canonical_x)
         self._first_iteration()
+
         while self.ti <= self.tmax:
-            self._iteration()
-            if np.linalg.norm(canonical_x - self.result.real_x) < epsilon:
+            if max_calls:
+                if self.f.calls >= max_calls:
+                    print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
+                    print('Лимит вызовов функции достигнут')
+                    return self.result.real_x, self.result.f, self.ti
+
+            stop = self._iteration()
+            if stop:
+                break
+
+            # if np.linalg.norm(canonical_x - self.result.real_x) < epsilon:
+            #     print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
+            #     return self.result.real_x, self.result.f, self.ti
+
+            if y_epsilon is not None and abs(self.result.f - canonical_y) <= y_epsilon:
+                print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
                 return self.result.real_x, self.result.f, self.ti
+
+            if max_calls:
+                if self.f.calls >= max_calls:
+                    print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
+                    print('Лимит вызовов функции достигнут', self.f.calls)
+                    return self.result.real_x, self.result.f, self.ti
+
+            if self.ti % 250 == 0:
+                print('Current result:', self.result.real_x, self.result.f, self.ti)
+
+        print(self.result.real_x, self.result.f, self.ti, np.linalg.norm(canonical_x - self.result.real_x))
         return self.result.real_x, self.result.f, self.ti
 
     def _first_iteration(self):
@@ -316,7 +416,10 @@ class CountriesAlgorithm:
         for country in self.countries:
             if country.action == 0:
                 self.motion += 1
-                country.motion()
+                if self.levy_motion:
+                    country.new_motion()
+                else:
+                    country.motion()
             elif country.action == 1:
                 self.trade += 1
                 Country.trade(
@@ -406,12 +509,12 @@ class CountriesAlgorithm:
 
         if self.printing:
             print(
-                f"{self.ti}) Лучшее решение: {self.result.real_x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {motion}/{trade}/{war}/{epedemic}")
+                f"{self.ti}) Лучшее решение: {self.result.real_x} - {self.result.f}, Стран осталось: {len(self.countries)}, Движение/Обмен/Войны/Эпидемии: {self.motion}/{self.trade}/{self.war}/{self.epedemic}")
             print(f"Общее количество особей: {sum([len(country.population) for country in self.countries])}")
-            print("++++++++++++++++++++++++++++++++++++++++++++++++++")
-            for i, country in enumerate(self.countries):
-                print(f'{i + 1})', country.name, len(country.population), country.best_function, country.avg_function)
-            print("++++++++++++++++++++++++++++++++++++++++++++++++++")
+            # print("++++++++++++++++++++++++++++++++++++++++++++++++++")
+            # for i, country in enumerate(self.countries):
+            #     print(f'{i + 1})', country.name, len(country.population), country.best_function, country.avg_function)
+            # print("++++++++++++++++++++++++++++++++++++++++++++++++++")
 
         if self.memory_list is not None:
             self.memory_list[0] = self.ti
