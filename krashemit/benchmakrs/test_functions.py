@@ -15,6 +15,16 @@ def count_calls(func):
     wrapper.reset = lambda: setattr(wrapper, 'calls', 0)
     return wrapper
 
+def convert_numpy(func):
+    @wraps(func)
+    def wrapper(x, *args, **kwargs):
+        if not isinstance(x, np.ndarray):
+            return func(np.array(x))
+        else:
+            return func(x)
+
+    return wrapper
+
 
 @count_calls
 def sphere(x):
